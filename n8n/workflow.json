@@ -1,0 +1,158 @@
+{
+  "name": "App Store Chart Tracker: daily Slack alert on rank changes",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "7c1e2a4b-3d5f-4a6b-9c8d-000000000001",
+      "name": "Every day at 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/duongtuanvu1111~app-store-chart-tracker/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"countries\": [\"us\", \"de\"],\n  \"charts\": [\"topfree\", \"topgrossing\"],\n  \"genres\": [\"all\"],\n  \"limit\": 50,\n  \"onlyChanges\": true,\n  \"trackAppIds\": [\"284882215\"]\n}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "7c1e2a4b-3d5f-4a6b-9c8d-000000000002",
+      "name": "Run App Store Chart Tracker",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL",
+          "name": "Apify token (Authorization: Bearer ...)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "7c1e2a4b-3d5f-4a6b-9c8d-0000000000c1",
+              "leftValue": "={{ $json.previousDate }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "7c1e2a4b-3d5f-4a6b-9c8d-0000000000c2",
+              "leftValue": "={{ $json.changeType }}",
+              "rightValue": "same",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "id": "7c1e2a4b-3d5f-4a6b-9c8d-0000000000c3",
+              "leftValue": "={{ $json.changeType }}",
+              "rightValue": "absent",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7c1e2a4b-3d5f-4a6b-9c8d-000000000003",
+      "name": "Moved, new or dropped?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 0]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#app-ranks",
+          "mode": "name"
+        },
+        "text": "={{ { up: ':arrow_up:', down: ':arrow_down:', new: ':new:', dropped: ':x:' }[$json.changeType] }} {{ $json.name || $json.appId }} ({{ $json.country }} {{ $json.chart }} {{ $json.genre }}): {{ $json.changeType === 'new' ? 'entered at #' + $json.rank : $json.changeType === 'dropped' ? 'left the top 100 (was #' + $json.previousRank + ')' : '#' + $json.previousRank + ' -> #' + $json.rank + ' (' + ($json.rankChange > 0 ? '+' : '') + $json.rankChange + ')' }} since {{ $json.previousDate }}\n{{ $json.url }}",
+        "otherOptions": {}
+      },
+      "id": "7c1e2a4b-3d5f-4a6b-9c8d-000000000004",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [720, -100],
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL",
+          "name": "Slack account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every day at 08:00": {
+      "main": [
+        [
+          {
+            "node": "Run App Store Chart Tracker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run App Store Chart Tracker": {
+      "main": [
+        [
+          {
+            "node": "Moved, new or dropped?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Moved, new or dropped?": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
